@@ -1,9 +1,8 @@
 <title>Cozy Pelts</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&display=swap">
 <style>
+/* Pixelify Sans, SIL Open Font License; inlined so the game looks the same with no internet. */
+@font-face { font-family: "Pixelify Sans"; src: url(__FONT_WOFF2__) format("woff2"); font-weight: 400 700; font-display: block; }
 /* Layout: the ice scene on the left, a wood-framed parchment ledger on the right; stacked on phones.
    One deliberate look (a dusky arctic evening), so there is no light/dark switch. */
 :root {
@@ -25,7 +24,7 @@
   color-scheme: dark;
 }
 [hidden] { display: none !important; }
-html, body { height: 100%; }
+html, body { height: 100%; overscroll-behavior: none; touch-action: manipulation; }
 body {
   margin: 0;
   background: radial-gradient(120% 90% at 20% 0%, var(--dusk-2), var(--dusk) 70%);
@@ -100,9 +99,9 @@ body {
   position: absolute; inset: 0; display: grid; place-items: center; background: rgba(30, 24, 70, .38);
 }
 #intro .card-in {
-  width: min(76cqw, 520px); padding: 4cqw 5cqw; background: var(--parch); color: var(--ink);
+  width: 82cqw; max-height: 88cqw; box-sizing: border-box; overflow: auto; padding: 3.4cqw 4.4cqw; background: var(--parch); color: var(--ink);
   border: 1cqw solid var(--wood); border-radius: 2cqw; box-shadow: 0 0 0 .6cqw var(--wood-dark), 0 2cqw 4cqw rgba(0, 0, 0, .35);
-  display: grid; gap: 2cqw; font-size: 3.4cqw; line-height: 1.35;
+  display: grid; gap: 1.8cqw; font-size: 3.2cqw; line-height: 1.32;
 }
 #intro h2 { margin: 0; font-size: 7cqw; font-weight: 700; letter-spacing: .03em; text-wrap: balance; color: var(--berry-dark); }
 #intro p { margin: 0; }
@@ -188,6 +187,9 @@ body {
   font: 600 12px var(--font); color: var(--ink); cursor: pointer; padding: 4px 9px;
   background: #fbf1e0; border: 2px solid #d9b98f; border-radius: 6px;
 }
+body.touch .togs { gap: 8px; }
+body.touch .tog { flex: 1 0 auto; min-height: 40px; font-size: 14px; }
+body.touch #foot { font-size: 12px; }
 .tog[aria-pressed="false"] { color: var(--ink-soft); text-decoration: line-through; }
 /* ---------- the sealocalypse ---------- */
 body.apoc { background: radial-gradient(120% 90% at 20% 0%, #24401f, #0f1a0c 70%); }
@@ -2969,11 +2971,11 @@ function layout() {
   const aw = document.documentElement.clientWidth - 32, ah = window.innerHeight - 32;
   const dpr = window.devicePixelRatio || 1;
   const wide = aw >= 720 && aw / ah > 1.12;
-  let sw;
+  let sw, panelW;
   if (wide) {
     const pw = clamp(aw * .27, 270, 340);
     sw = Math.min(ah * W / H, aw - pw - 34);
-    panel.style.width = pw + 'px';
+    panelW = Math.max(pw, Math.min(440, aw - sw - 38));   // the ledger takes whatever width the ice can't use
   } else sw = Math.min(aw, 900);
   let k = sw * dpr / W;
   // whole screen pixels per art pixel where that costs little room; dense phone screens keep the full width
@@ -2983,9 +2985,20 @@ function layout() {
   view.width = Math.round(k * W); view.height = Math.round(k * H);
   scale = view.width / W;
   game.classList.toggle('stacked', !wide);
-  if (wide) { panel.style.height = (cssH - 18) + 'px'; panel.style.maxHeight = ''; }
-  else { panel.style.width = cssW - 24 + 'px'; panel.style.height = 'auto'; }
+  fitPanel = () => {
+    // On a tablet the ledger is drawn as large as fits, so its text and buttons suit fingers.
+    const room = wide ? cssH - 18 : ah - cssH - 24;
+    for (let z = TOUCH ? 1.4 : 1; ; z -= .05) {
+      panel.style.zoom = z;
+      panel.style.width = (wide ? panelW : cssW - 24) / z + 'px';
+      panel.style.height = 'auto';
+      if (z <= 1 || panel.offsetHeight * (panel.currentCSSZoom ? z : 1) <= room) break;
+    }
+    if (wide) panel.style.height = room / panel.style.zoom + 'px';
+  };
+  fitPanel();
 }
+let fitPanel = () => {};
 
 // ---------------------------------------------------------------- boot
 async function start(data) {
@@ -3126,6 +3139,7 @@ async function start(data) {
   }
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
+    if (Snd.c) (document.hidden ? Snd.c.suspend() : Snd.c.resume()).catch(() => {});   // no music from a closed tablet
     if (document.hidden) { hiddenAt = Date.now(); save(); }
     else if (hiddenAt) {
       const s = clamp((Date.now() - hiddenAt) / 1000, 0, 7200);
@@ -3135,7 +3149,9 @@ async function start(data) {
   });
   addEventListener('pagehide', save);
   addEventListener('resize', layout);
+  document.body.classList.toggle('touch', TOUCH);
   layout();
+  document.fonts.ready.then(layout);
   for (let i = 0; i < 2; i++) spawnSeal(false);
   for (const s of seals) { const d = deepSpot(s) || [s.lx, s.ly]; s.state = 'idle'; s.x = d[0]; s.y = d[1]; s.alpha = 1; s.next = rnd(1, 3); }
   window.__cp = { get S() { return S; }, TYPES, Snd, seals: () => seals, hunter, gull, sled, drones, tube, chipper, apoc, mutants: () => mutants, orbs: () => orbs, spawnMutant, startWave, startApocalypse, hitMutant, fireAt, tap, spawnSeal, hitSeal, tossFish, sendSled, syncMachines, buyFactory,
@@ -3147,7 +3163,7 @@ async function start(data) {
     requestAnimationFrame(loop);          // first, so one bad frame can never stop the game
     const dt = Math.min(.05, Math.max(0, (t - last) / 1000) || 0); last = t;
     try { update(dt); render(); } catch (e) { if (faults++ < 3) console.error(e); }
-    if (t - hudLast > 100) { hudLast = t; refreshHud(); if (dirtyPanel) { dirtyPanel = false; refreshPanel(); } }
+    if (t - hudLast > 100) { hudLast = t; refreshHud(); if (dirtyPanel) { dirtyPanel = false; refreshPanel(); const p = $('#panel'); if (p.style.zoom > 1 && p.scrollHeight > p.clientHeight + 1) fitPanel(); } }
   };
   requestAnimationFrame(loop);
 }
